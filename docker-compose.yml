@@ -1,0 +1,77 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: clawbb
+      POSTGRES_PASSWORD: clawbb
+      POSTGRES_DB: clawbb
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clawbb -d clawbb"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  clawbigbrother:
+    build: .
+    command: ["uvicorn", "clawbigbrother.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "8000:8000"
+    environment:
+      CLAWBB_DATABASE_URL: postgresql+asyncpg://clawbb:clawbb@postgres:5432/clawbb
+      CLAWBB_DATABASE_URL_SYNC: postgresql://clawbb:clawbb@postgres:5432/clawbb
+      CLAWBB_REDIS_URL: redis://redis:6379/0
+      CLAWBB_POLICIES_PATH: /app/config/policies.yaml
+      CLAWBB_WORKSPACE_WATCH_PATH: /app/workspace
+    volumes:
+      - ./config:/app/config:ro
+      - ./workspace:/app/workspace
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  clawbigbrother-worker:
+    build: .
+    command: ["python", "-m", "clawbigbrother.workers.event_consumer"]
+    environment:
+      CLAWBB_DATABASE_URL: postgresql+asyncpg://clawbb:clawbb@postgres:5432/clawbb
+      CLAWBB_DATABASE_URL_SYNC: postgresql://clawbb:clawbb@postgres:5432/clawbb
+      CLAWBB_REDIS_URL: redis://redis:6379/0
+      CLAWBB_POLICIES_PATH: /app/config/policies.yaml
+    volumes:
+      - ./config:/app/config:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      clawbigbrother:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  postgres_data: {}

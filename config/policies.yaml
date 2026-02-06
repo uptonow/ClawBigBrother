@@ -1,0 +1,25 @@
+# ClawBigBrother policy configuration (MVP)
+# Safe defaults: deny risky actions, hold suspicious content, allowlist/blocklist domains.
+
+domain_allowlist: []
+# Example: ["api.example.com", "cdn.safe.com"]
+
+domain_blocklist:
+  - "malware.example"
+  - "phishing-site.com"
+  - "known-bad.domain"
+
+action_type_blocklist:
+  - "COMMAND_EXEC"
+
+keyword_blocklist:
+  - "password"
+  - "secret"
+  - "api_key"
+  - "Bearer "
+
+# Deny COMMAND_EXEC by default (even if not in blocklist)
+deny_command_exec_by_default: true
+
+# Risk score 0-100; above this threshold -> HOLD
+risk_hold_threshold: 50
